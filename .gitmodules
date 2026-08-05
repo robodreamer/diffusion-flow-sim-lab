@@ -1,0 +1,6 @@
+[submodule "upstream-lerobot"]
+	path = upstream-lerobot
+	url = https://github.com/huggingface/lerobot.git
+[submodule "upstream-menagerie"]
+	path = upstream-menagerie
+	url = https://github.com/google-deepmind/mujoco_menagerie.git

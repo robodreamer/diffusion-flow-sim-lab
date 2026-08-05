@@ -1,0 +1,7 @@
+cache/
+artifacts/
+results/runs/*
+!results/runs/.gitkeep
+*.pyc
+__pycache__/
+.ruff_cache/
