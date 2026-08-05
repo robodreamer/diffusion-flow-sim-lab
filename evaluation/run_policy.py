@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import queue
 import time
 from pathlib import Path
 
@@ -84,6 +85,150 @@ def write_video(path: Path, frames: list[np.ndarray]) -> None:
             container.mux(packet)
 
 
+def select_policy_action(
+    policy: MultiTaskDiTPolicy, state: np.ndarray, device: torch.device
+) -> tuple[np.ndarray, float]:
+    batch = {
+        OBS_STATE: torch.from_numpy(state).unsqueeze(0).to(device),
+        OBS_LANGUAGE_TOKENS: torch.zeros((1, 1), dtype=torch.long, device=device),
+        OBS_LANGUAGE_ATTENTION_MASK: torch.ones(
+            (1, 1), dtype=torch.long, device=device
+        ),
+    }
+    before = time.perf_counter()
+    with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
+        action = policy.select_action(batch)
+    torch.cuda.synchronize()
+    inference_ms = (time.perf_counter() - before) * 1000
+    return action.squeeze(0).float().cpu().numpy(), inference_ms
+
+
+def run_live_session(
+    environment: PandaPush,
+    policy: MultiTaskDiTPolicy,
+    device: torch.device,
+    rng: np.random.Generator,
+    objective: str,
+) -> None:
+    """Run a keyboard-controlled session that stays open between tasks."""
+    import glfw
+    import mujoco.viewer
+
+    key_events: queue.SimpleQueue[int] = queue.SimpleQueue()
+
+    def on_key(keycode: int) -> None:
+        key_events.put(keycode)
+
+    problem = sample_problem(rng)
+    state = environment.reset(problem)
+    policy.reset()
+    mode = "ready"
+    step = 0
+    stable_goal_steps = 0
+
+    viewer = mujoco.viewer.launch_passive(
+        environment.model,
+        environment.data,
+        key_callback=on_key,
+    )
+
+    def reset_task() -> None:
+        nonlocal problem, state, mode, step, stable_goal_steps
+        problem = sample_problem(rng)
+        with viewer.lock():
+            state = environment.reset(problem)
+        policy.reset()
+        mode = "ready"
+        step = 0
+        stable_goal_steps = 0
+        viewer.sync()
+        print(
+            f"Ready: cube={problem.cube_xy.round(3)} goal={problem.goal_xy.round(3)}. "
+            "Press SPACE, ENTER, or S to start.",
+            flush=True,
+        )
+
+    label = "DIFFUSION / DDIM" if objective == "diffusion" else "FLOW MATCHING / EULER"
+    print(f"\nInteractive MuJoCo session — {label}", flush=True)
+    print("  SPACE / ENTER / S : start or resume policy", flush=True)
+    print("  P                 : pause or resume", flush=True)
+    print("  R                 : reset to a new task (paused)", flush=True)
+    print("  Q / ESC           : close viewer and exit", flush=True)
+    print(
+        f"Ready: cube={problem.cube_xy.round(3)} goal={problem.goal_xy.round(3)}. "
+        "Press SPACE, ENTER, or S to start.",
+        flush=True,
+    )
+    viewer.sync()
+
+    exit_requested = False
+    try:
+        while viewer.is_running() and not exit_requested:
+            while True:
+                try:
+                    keycode = key_events.get_nowait()
+                except queue.Empty:
+                    break
+
+                if keycode in (glfw.KEY_Q, glfw.KEY_ESCAPE):
+                    exit_requested = True
+                    break
+                if keycode == glfw.KEY_R:
+                    reset_task()
+                    continue
+                if keycode == glfw.KEY_P:
+                    if mode == "running":
+                        mode = "paused"
+                        print("Paused. Press P or SPACE to resume.", flush=True)
+                    elif mode == "paused":
+                        mode = "running"
+                        print("Resumed.", flush=True)
+                    continue
+                if keycode in (glfw.KEY_SPACE, glfw.KEY_ENTER, glfw.KEY_S):
+                    if mode in ("complete", "timeout"):
+                        reset_task()
+                    mode = "running"
+                    print("Policy running...", flush=True)
+
+            if exit_requested:
+                break
+
+            if mode != "running":
+                viewer.sync()
+                time.sleep(0.02)
+                continue
+
+            control_start = time.perf_counter()
+            action, inference_ms = select_policy_action(policy, state, device)
+            with viewer.lock():
+                state, distance, reached = environment.step(action)
+            step += 1
+            stable_goal_steps = stable_goal_steps + 1 if reached else 0
+            viewer.sync()
+
+            if stable_goal_steps >= 5:
+                mode = "complete"
+                print(
+                    f"Task complete in {step} steps; distance={distance:.3f} m; "
+                    f"last inference={inference_ms:.1f} ms. Viewer remains open. "
+                    "Press SPACE for a new task, R to reset, or Q to exit.",
+                    flush=True,
+                )
+            elif step >= MAX_EPISODE_STEPS:
+                mode = "timeout"
+                print(
+                    f"Task timed out after {step} steps; distance={distance:.3f} m. "
+                    "Viewer remains open. Press SPACE for a new task, R to reset, or Q to exit.",
+                    flush=True,
+                )
+
+            remaining = 1.0 / CONTROL_HZ - (time.perf_counter() - control_start)
+            if remaining > 0:
+                time.sleep(remaining)
+    finally:
+        viewer.close()
+
+
 def main() -> None:
     args = parse_args()
     if not torch.cuda.is_available():
@@ -97,15 +242,17 @@ def main() -> None:
     ).eval()
     rng = np.random.default_rng(args.seed)
     environment = PandaPush(render=not args.live)
+
+    if args.live:
+        try:
+            run_live_session(environment, policy, device, rng, args.objective)
+        finally:
+            environment.close()
+        return
+
     episode_results: list[dict] = []
     inference_times: list[float] = []
     evaluation_start = time.perf_counter()
-
-    live_context = None
-    if args.live:
-        import mujoco.viewer
-
-        live_context = mujoco.viewer.launch_passive(environment.model, environment.data)
 
     try:
         for episode in range(args.episodes):
@@ -118,37 +265,16 @@ def main() -> None:
             stable_goal_steps = 0
 
             for step in range(MAX_EPISODE_STEPS):
-                batch = {
-                    OBS_STATE: torch.from_numpy(state).unsqueeze(0).to(device),
-                    OBS_LANGUAGE_TOKENS: torch.zeros(
-                        (1, 1), dtype=torch.long, device=device
-                    ),
-                    OBS_LANGUAGE_ATTENTION_MASK: torch.ones(
-                        (1, 1), dtype=torch.long, device=device
-                    ),
-                }
-                before = time.perf_counter()
-                with (
-                    torch.inference_mode(),
-                    torch.autocast("cuda", dtype=torch.bfloat16),
-                ):
-                    action = policy.select_action(batch)
-                torch.cuda.synchronize()
-                inference_times.append((time.perf_counter() - before) * 1000)
-                state, distance, reached = environment.step(
-                    action.squeeze(0).float().cpu().numpy()
-                )
+                action, inference_ms = select_policy_action(policy, state, device)
+                inference_times.append(inference_ms)
+                state, distance, reached = environment.step(action)
                 min_distance = min(min_distance, distance)
                 stable_goal_steps = stable_goal_steps + 1 if reached else 0
                 success = stable_goal_steps >= 5
 
-                if not args.live:
-                    frames.append(
-                        annotate(environment.render(), args.objective, step, distance)
-                    )
-                else:
-                    live_context.sync()
-                    time.sleep(1.0 / CONTROL_HZ)
+                frames.append(
+                    annotate(environment.render(), args.objective, step, distance)
+                )
 
                 if success:
                     break
@@ -175,8 +301,6 @@ def main() -> None:
                 f"min_distance={min_distance:.4f} steps={step + 1}"
             )
     finally:
-        if live_context is not None:
-            live_context.close()
         environment.close()
 
     wall_time = time.perf_counter() - evaluation_start

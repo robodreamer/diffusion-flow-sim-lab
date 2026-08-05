@@ -87,6 +87,15 @@ For a native interactive MuJoCo window:
 ./scripts/run_live.sh flow
 ```
 
+The viewer opens paused and stays open after success or timeout. Use:
+
+| Key | Action |
+|---|---|
+| `Space`, `Enter`, or `S` | Start/resume the policy; after completion, start a new task |
+| `P` | Pause/resume execution |
+| `R` | Sample and reset to a new task, remaining paused |
+| `Q` or `Esc` | Close the viewer and terminate the session |
+
 ## Controls
 
 | Variable | Default | Meaning |
