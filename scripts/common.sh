@@ -16,8 +16,9 @@ export PYOPENGL_PLATFORM="${PYOPENGL_PLATFORM:-egl}"
 export TOKENIZERS_PARALLELISM=false
 export PYTHONPATH="$PROJECT_DIR${PYTHONPATH:+:$PYTHONPATH}"
 
-DIFFUSION_MODEL_DIR="$PROJECT_DIR/artifacts/checkpoints/diffusion"
-FLOW_MODEL_DIR="$PROJECT_DIR/artifacts/checkpoints/flow_matching"
+CHECKPOINT_ROOT="$PROJECT_DIR/artifacts/checkpoints/bottle_sort_events"
+DIFFUSION_MODEL_DIR="$CHECKPOINT_ROOT/diffusion"
+FLOW_MODEL_DIR="$CHECKPOINT_ROOT/flow_matching"
 
 require_runtime() {
   if [[ ! -x "$LEROBOT_PYTHON" ]]; then

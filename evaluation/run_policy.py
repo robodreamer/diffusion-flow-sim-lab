@@ -20,7 +20,12 @@ from lerobot.utils.constants import (
 )
 
 from policy.config import make_policy_config
-from sim.panda_push import CONTROL_HZ, MAX_EPISODE_STEPS, PandaPush, sample_problem
+from sim.panda_bottle_sort import (
+    CONTROL_HZ,
+    MAX_EPISODE_STEPS,
+    PandaBottleSort,
+    sample_problem,
+)
 
 
 def parse_args() -> argparse.Namespace:
@@ -58,7 +63,7 @@ def annotate(
     )
     cv2.putText(
         result,
-        f"step {step:03d}  target distance {distance:.3f} m",
+        f"step {step:03d}  bin distance {distance:.3f} m",
         (28, 69),
         cv2.FONT_HERSHEY_SIMPLEX,
         0.46,
@@ -104,7 +109,7 @@ def select_policy_action(
 
 
 def run_live_session(
-    environment: PandaPush,
+    environment: PandaBottleSort,
     policy: MultiTaskDiTPolicy,
     device: torch.device,
     rng: np.random.Generator,
@@ -130,6 +135,8 @@ def run_live_session(
         environment.model,
         environment.data,
         key_callback=on_key,
+        show_left_ui=False,
+        show_right_ui=False,
     )
 
     def reset_task() -> None:
@@ -143,7 +150,7 @@ def run_live_session(
         stable_goal_steps = 0
         viewer.sync()
         print(
-            f"Ready: cube={problem.cube_xy.round(3)} goal={problem.goal_xy.round(3)}. "
+            f"Ready: bottle={problem.bottle_xy.round(3)} bin={problem.bin_xy.round(3)}. "
             "Press SPACE, ENTER, or S to start.",
             flush=True,
         )
@@ -155,7 +162,7 @@ def run_live_session(
     print("  R                 : reset to a new task (paused)", flush=True)
     print("  Q / ESC           : close viewer and exit", flush=True)
     print(
-        f"Ready: cube={problem.cube_xy.round(3)} goal={problem.goal_xy.round(3)}. "
+        f"Ready: bottle={problem.bottle_xy.round(3)} bin={problem.bin_xy.round(3)}. "
         "Press SPACE, ENTER, or S to start.",
         flush=True,
     )
@@ -200,8 +207,13 @@ def run_live_session(
 
             control_start = time.perf_counter()
             action, inference_ms = select_policy_action(policy, state, device)
+            previous_phase = environment.phase
             with viewer.lock():
                 state, distance, reached = environment.step(action)
+            if environment.phase != previous_phase:
+                # A queued action chunk belongs to the old physical phase. Ask
+                # the policy for a fresh chunk after verified contact/progress.
+                policy.reset()
             step += 1
             stable_goal_steps = stable_goal_steps + 1 if reached else 0
             viewer.sync()
@@ -233,6 +245,8 @@ def main() -> None:
     args = parse_args()
     if not torch.cuda.is_available():
         raise SystemExit("Evaluation requires a CUDA GPU")
+    torch.manual_seed(args.seed)
+    torch.cuda.manual_seed_all(args.seed)
     args.output.mkdir(parents=True, exist_ok=True)
     (args.output / "videos").mkdir(exist_ok=True)
     device = torch.device("cuda")
@@ -241,7 +255,7 @@ def main() -> None:
         args.checkpoint, config=config, strict=True
     ).eval()
     rng = np.random.default_rng(args.seed)
-    environment = PandaPush(render=not args.live)
+    environment = PandaBottleSort(render=not args.live)
 
     if args.live:
         try:
@@ -267,7 +281,10 @@ def main() -> None:
             for step in range(MAX_EPISODE_STEPS):
                 action, inference_ms = select_policy_action(policy, state, device)
                 inference_times.append(inference_ms)
+                previous_phase = environment.phase
                 state, distance, reached = environment.step(action)
+                if environment.phase != previous_phase:
+                    policy.reset()
                 min_distance = min(min_distance, distance)
                 stable_goal_steps = stable_goal_steps + 1 if reached else 0
                 success = stable_goal_steps >= 5
@@ -285,9 +302,10 @@ def main() -> None:
                 "steps": step + 1,
                 "min_distance": min_distance,
                 "final_distance": environment.distance_to_goal(),
-                "cube_start": problem.cube_xy.tolist(),
-                "goal": problem.goal_xy.tolist(),
-                "cube_final": environment.cube_xy().tolist(),
+                "bottle_start": problem.bottle_xy.tolist(),
+                "bin": problem.bin_xy.tolist(),
+                "bottle_final": environment.bottle_position().tolist(),
+                "final_phase": environment.phase,
             }
             episode_results.append(result)
             if frames:
@@ -324,11 +342,13 @@ def main() -> None:
         "objective": args.objective,
         "model_id": f"local/multi_task_dit_{args.objective}",
         "model_revision": checkpoint_digest(args.checkpoint),
-        "suite": "direct_mujoco_franka_panda_push",
+        "suite": "direct_mujoco_franka_bottle_sort",
         "task_id": 0,
         "seed": args.seed,
         "sampling_steps": args.sampling_steps,
         "action_steps": config.n_action_steps,
+        "task_phases": 8,
+        "task_space_safety_shield": True,
         "wall_time_seconds": wall_time,
         "exit_code": 0,
     }

@@ -17,7 +17,7 @@ from lerobot.utils.constants import (
 )
 
 from policy.config import HORIZON, make_policy_config
-from sim.panda_push import generate_demonstrations
+from sim.panda_bottle_sort import generate_demonstrations
 
 
 def parse_args() -> argparse.Namespace:

@@ -28,7 +28,7 @@ exec env MUJOCO_GL=glfw PYOPENGL_PLATFORM=glx \
   "$LEROBOT_PYTHON" "$PROJECT_DIR/evaluation/run_policy.py" \
   --objective "$objective" \
   --checkpoint "$checkpoint" \
-  --output "$PROJECT_DIR/results/live-$objective" \
+  --output "$PROJECT_DIR/results/live-bottle-sort-$objective" \
   --episodes 1 \
   --seed "${SEED:-1000}" \
   --sampling-steps "$steps" \

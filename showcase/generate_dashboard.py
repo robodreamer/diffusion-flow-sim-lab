@@ -10,13 +10,13 @@ POLICY_COPY = {
     "diffusion": {
         "title": "Diffusion Policy",
         "eyebrow": "DiT · DDIM action denoising",
-        "description": "A state-conditioned transformer iteratively denoises a 16-step Panda joint-target trajectory.",
+        "description": "A state-conditioned transformer denoises a 16-step arm-and-gripper trajectory for bottle sorting.",
         "accent": "#ff8469",
     },
     "flow": {
         "title": "Flow-Matching Policy",
         "eyebrow": "DiT · velocity-field integration",
-        "description": "The identical transformer learns a continuous velocity field over the same action trajectories.",
+        "description": "The identical transformer learns a continuous velocity field over the same pick-and-place actions.",
         "accent": "#54d2c8",
     },
 }
@@ -168,7 +168,7 @@ def main() -> None:
   </style>
 </head>
 <body><main>
-  <header><div><p class="kicker">Generative robot control</p><h1>Diffusion <span>× Flow</span></h1></div><p class="intro">Two objectives, one transformer, and a fully visible Franka Panda cube-pushing stack—from Menagerie XML to torque control and rendered rollout.</p></header>
+  <header><div><p class="kicker">Generative robot control</p><h1>Diffusion <span>× Flow</span></h1></div><p class="intro">Two objectives, one transformer, and a fully visible Franka Panda bottle-sorting task—from stock gripper contacts to torque control and rendered rollout.</p></header>
   <div class="setup">{html.escape(setup_note)}</div>
   <section class="grid">{cards_html}</section>
   <footer>LeRobot is pinned to 64b23178d534 · policies are trained locally from the same physics-rolled demonstrations · raw eval artifacts are retained.</footer>

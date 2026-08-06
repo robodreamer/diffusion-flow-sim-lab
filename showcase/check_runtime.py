@@ -18,11 +18,13 @@ def main() -> None:
         MultiTaskDiTPolicy,  # noqa: F401
     )
 
-    from sim.panda_push import PandaPush, PushProblem
+    from sim.panda_bottle_sort import BottleSortProblem, PandaBottleSort
 
-    environment = PandaPush(render=True)
+    environment = PandaBottleSort(render=True)
     state = environment.reset(
-        PushProblem(cube_xy=np.array([0.56, 0.0]), goal_xy=np.array([0.66, 0.0]))
+        BottleSortProblem(
+            bottle_xy=np.array([0.56, -0.10]), bin_xy=np.array([0.60, 0.12])
+        )
     )
     frame = environment.render()
 
@@ -35,7 +37,7 @@ def main() -> None:
         f"PyTorch: {torch.__version__}; MuJoCo: {mujoco.__version__}; Gymnasium: {gymnasium.__version__}"
     )
     print(
-        f"Transparent Panda model: {environment.model.nq} qpos, "
+        f"Transparent Panda bottle-sort model: {environment.model.nq} qpos, "
         f"{environment.model.nu} actuators, {environment.model.nbody} bodies"
     )
     print(f"State: {state.shape}; offscreen render: {frame.shape}")

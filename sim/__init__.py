@@ -1,1 +1,1 @@
-"""Transparent MuJoCo environment and analytic demonstrations."""
+"""Transparent MuJoCo environment and physics-rolled demonstrations."""

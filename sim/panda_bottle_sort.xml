@@ -1,0 +1,109 @@
+<mujoco model="transparent_panda_bottle_sort">
+  <!-- Official Franka model and meshes, pinned as a MuJoCo Menagerie submodule. -->
+  <include file="../upstream-menagerie/franka_emika_panda/panda.xml"/>
+  <compiler angle="radian" autolimits="true"
+            meshdir="../upstream-menagerie/franka_emika_panda/assets"/>
+  <option timestep="0.002" integrator="implicitfast" gravity="0 0 -9.81"/>
+
+  <statistic center="0.47 0 0.49" extent="1.02"/>
+  <visual>
+    <global offwidth="768" offheight="640" azimuth="138" elevation="-24"/>
+    <quality shadowsize="4096" offsamples="4"/>
+    <headlight diffuse="0.72 0.72 0.72" ambient="0.28 0.28 0.30" specular="0.16 0.16 0.16"/>
+    <rgba haze="0.82 0.86 0.90 1"/>
+  </visual>
+
+  <asset>
+    <!-- This household object is an open-source Menagerie asset, not a task primitive. -->
+    <mesh name="water_bottle_mesh"
+          file="../../ms_human_700/assets/geometry/waterbottle/waterbottle.stl"/>
+
+    <texture name="studio_sky" type="skybox" builtin="gradient" width="512" height="3072"
+             rgb1="0.34 0.40 0.47" rgb2="0.78 0.82 0.86"/>
+    <texture name="studio_floor" type="2d" builtin="checker" width="512" height="512"
+             rgb1="0.30 0.33 0.36" rgb2="0.35 0.38 0.41" mark="edge" markrgb="0.24 0.27 0.30"/>
+    <texture name="worktop" type="2d" builtin="checker" width="512" height="512"
+             rgb1="0.42 0.25 0.13" rgb2="0.46 0.28 0.15"/>
+    <material name="floor_mat" texture="studio_floor" texrepeat="4 4" texuniform="true" roughness="0.92"/>
+    <material name="worktop_mat" texture="worktop" texrepeat="8 2" texuniform="true" roughness="0.62"/>
+    <material name="table_edge_mat" rgba="0.12 0.14 0.16 1" roughness="0.72"/>
+    <material name="bottle_mat" rgba="0.10 0.48 0.78 0.94" specular="0.30" shininess="0.35"/>
+    <material name="label_mat" rgba="0.88 0.95 0.97 1" roughness="0.48"/>
+    <material name="cap_mat" rgba="0.06 0.12 0.18 1" roughness="0.55"/>
+    <material name="bin_mat" rgba="0.08 0.36 0.42 1" roughness="0.48"/>
+    <material name="bin_rim_mat" rgba="0.10 0.48 0.54 1" roughness="0.38"/>
+    <material name="label_green" rgba="0.18 0.66 0.42 1" emission="0.04"/>
+  </asset>
+
+  <worldbody>
+    <light pos="0.15 -0.45 1.75" dir="0.15 0.22 -1" directional="true" castshadow="true"/>
+    <light pos="1.05 0.55 1.20" dir="-0.6 -0.25 -0.7" directional="true" diffuse="0.35 0.40 0.44"/>
+    <geom name="floor" type="plane" size="1.5 1.5 0.04" material="floor_mat"/>
+
+    <!-- A complete workbench reads more naturally than a floating task slab. -->
+    <geom name="worktop" type="box" pos="0.59 0 0.375" size="0.39 0.42 0.025"
+          material="worktop_mat" friction="1.05 0.01 0.001"/>
+    <geom name="worktop_edge" type="box" pos="0.59 -0.421 0.365" size="0.39 0.012 0.04"
+          material="table_edge_mat"/>
+    <geom name="left_leg" type="box" pos="0.28 -0.31 0.18" size="0.035 0.035 0.18"
+          material="table_edge_mat"/>
+    <geom name="right_leg" type="box" pos="0.90 -0.31 0.18" size="0.035 0.035 0.18"
+          material="table_edge_mat"/>
+    <geom name="back_left_leg" type="box" pos="0.28 0.31 0.18" size="0.035 0.035 0.18"
+          material="table_edge_mat"/>
+    <geom name="back_right_leg" type="box" pos="0.90 0.31 0.18" size="0.035 0.035 0.18"
+          material="table_edge_mat"/>
+
+    <body name="bottle" pos="0.56 -0.10 0.4685">
+      <freejoint name="bottle_free"/>
+      <geom name="bottle_visual" type="mesh" mesh="water_bottle_mesh" material="bottle_mat"
+            contype="0" conaffinity="0" mass="0" group="2"/>
+      <!-- Convex primitives keep grasp contacts stable while matching the mesh silhouette. -->
+      <geom name="bottle_collision" type="cylinder" pos="0 0 -0.007"
+            size="0.030 0.058" mass="0.11" rgba="0 0 0 0"
+            friction="1.25 0.015 0.001" condim="4" group="3"/>
+      <geom name="cap_collision" type="cylinder" pos="0 0 0.058"
+            size="0.012 0.010" mass="0.01" rgba="0 0 0 0"
+            friction="1.0 0.01 0.001" group="3"/>
+      <geom name="bottle_label" type="cylinder" pos="0 0 -0.004" size="0.0304 0.022"
+            material="label_mat" contype="0" conaffinity="0" group="2"/>
+      <geom name="bottle_cap" type="cylinder" pos="0 0 0.059" size="0.0124 0.0095"
+            material="cap_mat" contype="0" conaffinity="0" group="2"/>
+      <site name="bottle_center" size="0.004" rgba="0 0 0 0"/>
+    </body>
+
+    <!-- The bin is a physical receptacle and can be randomized as one mocap body. -->
+    <body name="recycling_bin" mocap="true" pos="0.60 0.12 0">
+      <geom name="bin_base" type="box" pos="0 0 0.411" size="0.090 0.080 0.011"
+            material="bin_mat" friction="1.0 0.01 0.001"/>
+      <geom name="bin_left" type="box" pos="-0.083 0 0.474" size="0.008 0.080 0.052"
+            material="bin_mat"/>
+      <geom name="bin_right" type="box" pos="0.083 0 0.474" size="0.008 0.080 0.052"
+            material="bin_mat"/>
+      <geom name="bin_back" type="box" pos="0 0.073 0.474" size="0.090 0.008 0.052"
+            material="bin_mat"/>
+      <geom name="bin_front" type="box" pos="0 -0.073 0.449" size="0.090 0.008 0.027"
+            material="bin_mat"/>
+      <geom name="bin_left_rim" type="box" pos="-0.083 0 0.529" size="0.011 0.083 0.006"
+            material="bin_rim_mat"/>
+      <geom name="bin_right_rim" type="box" pos="0.083 0 0.529" size="0.011 0.083 0.006"
+            material="bin_rim_mat"/>
+      <geom name="bin_back_rim" type="box" pos="0 0.073 0.529" size="0.094 0.011 0.006"
+            material="bin_rim_mat"/>
+      <geom name="bin_front_rim" type="box" pos="0 -0.073 0.479" size="0.094 0.011 0.006"
+            material="bin_rim_mat"/>
+      <!-- Minimal recycling-style badge on the front face. -->
+      <geom name="bin_badge" type="box" pos="0 -0.082 0.449" size="0.030 0.002 0.018"
+            material="label_mat" contype="0" conaffinity="0"/>
+      <geom name="bin_badge_mark_1" type="box" pos="-0.010 -0.0845 0.450" size="0.003 0.001 0.010"
+            euler="0 0 -0.65" material="label_green" contype="0" conaffinity="0"/>
+      <geom name="bin_badge_mark_2" type="box" pos="0.010 -0.0845 0.450" size="0.003 0.001 0.010"
+            euler="0 0 0.65" material="label_green" contype="0" conaffinity="0"/>
+      <site name="bin_center" pos="0 0 0.455" size="0.006" rgba="0 0 0 0"/>
+    </body>
+
+    <camera name="task_camera" pos="1.30 -1.28 1.08"
+            xyaxes="0.69 0.72 0 -0.35 0.34 0.87" fovy="50"/>
+    <camera name="overhead" pos="0.58 0 1.65" quat="1 0 0 0" fovy="44"/>
+  </worldbody>
+</mujoco>

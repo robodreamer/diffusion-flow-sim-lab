@@ -7,7 +7,7 @@ from lerobot.policies.multi_task_dit.configuration_multi_task_dit import (
     MultiTaskDiTConfig,
 )
 
-from sim.panda_push import ACTION_DIM, STATE_DIM
+from sim.panda_bottle_sort import ACTION_DIM, STATE_DIM
 
 HORIZON = 16
 N_ACTION_STEPS = 8
@@ -38,11 +38,11 @@ def make_policy_config(
         },
         device=device,
         use_amp=False,
-        hidden_dim=128,
-        num_layers=3,
-        num_heads=4,
+        hidden_dim=256,
+        num_layers=5,
+        num_heads=8,
         dropout=0.0,
-        timestep_embed_dim=128,
+        timestep_embed_dim=256,
         use_positional_encoding=False,
         use_rope=True,
         vision_encoder_name=clip_path,
