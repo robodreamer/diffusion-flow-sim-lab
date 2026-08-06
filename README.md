@@ -70,6 +70,7 @@ real-arm-style command layer without hiding the constraints in a framework.
 
 | Concern | Inspect here |
 |---|---|
+| Training and demonstration-data walkthrough | `notes/POLICY_TRAINING_AND_DEMO_DATA.md` |
 | Workbench, bottle, bin, lights, cameras, Menagerie assets | `sim/panda_bottle_sort.xml` |
 | Task sampling, state/action mapping, success test | `sim/panda_bottle_sort.py` |
 | Event-driven waypoint expert and physics demonstrations | `sim/panda_bottle_sort.py` |
