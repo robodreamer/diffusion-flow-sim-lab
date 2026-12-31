@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Fetch pinned MuJoCo Menagerie
+        run: |
+          set -euo pipefail
+          commit="$(tr -d '[:space:]' < MENAGERIE_COMMIT)"
+          url="$(git config --file .gitmodules --get submodule.upstream-menagerie.url)"
+          rm -rf upstream-menagerie
+          git clone --filter=blob:none --sparse --no-checkout "$url" upstream-menagerie
+          git -C upstream-menagerie sparse-checkout set --no-cone \
+            '/franka_emika_panda/**' \
+            '/ms_human_700/assets/geometry/waterbottle/**'
+          git -C upstream-menagerie fetch --depth 1 origin "$commit"
+          git -C upstream-menagerie checkout --detach "$commit"
+          actual="$(git -C upstream-menagerie rev-parse HEAD)"
+          if [ "$actual" != "$commit" ]; then
+            echo "Menagerie is at $actual; expected pinned commit $commit" >&2
+            exit 1
+          fi
+          test -f upstream-menagerie/franka_emika_panda/panda.xml
+          test -f upstream-menagerie/ms_human_700/assets/geometry/waterbottle/waterbottle.stl
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install CPU dependencies
+        run: pip install mujoco==3.4.0 numpy ruff==0.17.8
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Byte-compile first-party packages
+        run: python -m compileall -q evaluation policy showcase sim training
+
+      - name: CPU smoke test
+        run: python tests/smoke_cpu.py

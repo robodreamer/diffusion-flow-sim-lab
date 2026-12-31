@@ -87,6 +87,8 @@ real-arm-style command layer without hiding the constraints in a framework.
 - About 15 GB of free disk for the environment, PyTorch wheels, and submodules
 
 ```bash
+git clone --recurse-submodules https://github.com/robodreamer/diffusion-flow-sim-lab.git
+cd diffusion-flow-sim-lab
 git submodule update --init --depth 1
 ./scripts/setup.sh
 ```
